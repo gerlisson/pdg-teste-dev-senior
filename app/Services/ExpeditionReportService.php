@@ -7,9 +7,16 @@ use Illuminate\Support\Collection;
 
 class ExpeditionReportService
 {
+    /**
+     * Retorna um resumo otimizado das expedições por região.
+     * Utiliza eager loading para evitar N+1 queries.
+     */
     public function summary(string $region): Collection
     {
         return ExpeditionReport::query()
+            ->with(['observations' => function ($query) {
+                $query->select('id', 'expedition_report_id', 'instrument', 'sample_count');
+            }])
             ->where('region', $region)
             ->orderByDesc('anomaly_score')
             ->limit(25)

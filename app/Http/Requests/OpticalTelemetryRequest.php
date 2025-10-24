@@ -11,7 +11,7 @@ class OpticalTelemetryRequest extends FormRequest
         return [
             'lab_alias' => ['required', 'string', 'exists:marine_labs,alias'],
             'camera_id' => ['required', 'string'],
-            'clarity_index' => ['required', 'numeric'],
+            'clarity_index' => ['nullable', 'numeric'],
             'battery_percent' => ['required', 'numeric'],
             'captured_at' => ['sometimes', 'date'],
         ];

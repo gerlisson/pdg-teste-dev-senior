@@ -11,7 +11,7 @@ class AcousticTelemetryRequest extends FormRequest
         return [
             'lab_alias' => ['required', 'string', 'exists:marine_labs,alias'],
             'beacon_id' => ['required', 'string'],
-            'signal_strength' => ['required', 'numeric'],
+            'signal_strength' => ['nullable', 'numeric'],
             'battery_percent' => ['required', 'numeric'],
             'captured_at' => ['sometimes', 'date'],
         ];

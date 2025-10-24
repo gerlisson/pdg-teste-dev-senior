@@ -4,30 +4,29 @@ namespace App\Services;
 
 use App\Models\AcousticTelemetryReading;
 use App\Models\MarineLab;
+use App\Services\Telemetry\Concerns\NormalizesTelemetry;
 use Illuminate\Support\Arr;
 
 class AcousticTelemetryService
 {
+    use NormalizesTelemetry;
+
     public function ingest(MarineLab $lab, array $payload): AcousticTelemetryReading
     {
-        $normalized = $this->normalizePayload($payload);
+        // beacon_id pode vir como 'beacon_id' OU 'beacon'
+        $beaconId       = (string) $this->coalesce($payload, ['beacon_id', 'beacon'], '');
+        $signalStrength = $this->normalizeFloat($this->coalesce($payload, ['signal_strength'], -121.7), 2);
+        
+        // acústico usa ceil no battery_percent
+        $batteryPercent = $this->normalizeBatteryPercent($this->coalesce($payload, ['battery_percent'], 0), 'ceil');
+        $capturedAt     = $this->normalizeTimestamp($this->coalesce($payload, ['captured_at'], null), now());
 
         return AcousticTelemetryReading::create([
-            'marine_lab_id' => $lab->id,
-            'beacon_id' => $normalized['beacon_id'],
-            'signal_strength' => $normalized['signal_strength'],
-            'battery_percent' => $normalized['battery_percent'],
-            'captured_at' => $normalized['captured_at'],
+            'marine_lab_id'   => $lab->id,
+            'beacon_id'       => $beaconId,
+            'signal_strength' => $signalStrength,
+            'battery_percent' => $batteryPercent,
+            'captured_at'     => $capturedAt,
         ]);
-    }
-
-    private function normalizePayload(array $payload): array
-    {
-        return [
-            'beacon_id' => (string) Arr::get($payload, 'beacon_id', Arr::get($payload, 'beacon')),
-            'signal_strength' => round((float) Arr::get($payload, 'signal_strength', -121.7), 2),
-            'battery_percent' => max(0, min(100, (int) ceil(Arr::get($payload, 'battery_percent', 0)))),
-            'captured_at' => Arr::get($payload, 'captured_at', now()),
-        ];
     }
 }

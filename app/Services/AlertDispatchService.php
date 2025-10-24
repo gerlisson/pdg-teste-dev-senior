@@ -7,94 +7,46 @@ use App\Models\AlertEvent;
 use App\Models\MarineLab;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 
 class AlertDispatchService
 {
+    /**
+     * @param array<string, AlertAdapterInterface> $adapters
+     */
+    public function __construct(private array $adapters = []) {}
+
     public function dispatch(MarineLab $lab, AlertEvent $event): Collection
     {
-        return $lab->alertChannels->map(fn(AlertChannel $channel) => $this->sendViaChannel($channel, $event));
+        return $lab->alertChannels->map(fn (AlertChannel $channel) => $this->handle($channel, $event));
     }
 
-    private function sendViaChannel(AlertChannel $channel, AlertEvent $event): array
+    private function handle(AlertChannel $channel, AlertEvent $event): array
     {
-        $channelType = Str::lower($channel->channel);
+        $key = Str::lower($channel->channel);
 
-        return match ($channelType) {
-            'email' => $this->sendEmail($channel, $event),
-            'sms' => $this->sendSms($channel, $event),
-            'satellite' => $this->sendSatellite($channel, $event),
-            default => $this->sendFallback($channel, $event),
-        };
-    }
+        if (!isset($this->adapters[$key])) {
+            Log::warning("No adapter found for channel [{$key}]");
 
-    private function sendEmail(AlertChannel $channel, AlertEvent $event): array
-    {
-        $payload = [
-            'to' => $channel->endpoint,
-            'subject' => sprintf('Marine Alert • %s', Str::upper($event->event_type)),
-            'body' => json_encode($event->payload),
-            'headers' => [
-                'x-lab' => $channel->marine_lab_id,
-                'x-priority' => 'critical',
-            ],
-        ];
+            return [
+                'channel' => $channel->channel,
+                'status' => 'discarded',
+                'transport' => 'none',
+                'payload' => [
+                    'endpoint' => $channel->endpoint,
+                    'event' => $event->event_type,
+                ],
+            ];
+        }
 
-        return [
-            'channel' => 'email',
-            'status' => 'queued',
-            'transport' => 'smtp',
-            'payload' => $payload,
-        ];
-    }
+        $adapter = $this->adapters[$key];
+        $result = $adapter->handle($channel, $event);
 
-    private function sendSms(AlertChannel $channel, AlertEvent $event): array
-    {
-        $payload = [
-            'number' => $channel->endpoint,
-            'message' => sprintf('[%s] %s', $event->event_type, data_get($event->payload, 'summary')),
-            'meta' => [
-                'window' => now()->addMinutes(5)->toIso8601String(),
-                'priority' => data_get($channel->constraints, 'priority', 'high'),
-            ],
-        ];
+        Log::info('Alert handled by adapter', [
+            'adapter' => get_class($adapter),
+            'channel' => $key,
+        ]);
 
-        return [
-            'channel' => 'sms',
-            'status' => 'sent',
-            'transport' => 'vonage',
-            'payload' => $payload,
-        ];
-    }
-
-    private function sendSatellite(AlertChannel $channel, AlertEvent $event): array
-    {
-        $payload = [
-            'uplink' => $channel->endpoint,
-            'frames' => [
-                base64_encode(json_encode($event->payload)),
-                base64_encode($event->triggered_at->toIso8601String()),
-            ],
-            'checksum' => substr(md5($channel->endpoint . $event->event_type), 0, 8),
-        ];
-
-        return [
-            'channel' => 'satellite',
-            'status' => 'transmitted',
-            'transport' => 'inmarsat',
-            'payload' => $payload,
-        ];
-    }
-
-    private function sendFallback(AlertChannel $channel, AlertEvent $event): array
-    {
-        return [
-            'channel' => $channel->channel,
-            'status' => 'discarded',
-            'transport' => 'none',
-            'payload' => [
-                'endpoint' => $channel->endpoint,
-                'event' => $event->event_type,
-            ],
-        ];
+        return $result;
     }
 }

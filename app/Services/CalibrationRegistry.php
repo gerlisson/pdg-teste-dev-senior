@@ -15,22 +15,22 @@ class CalibrationRegistry
     {
         $instrument = Str::of($payload['instrument'])->upper();
         $key = sprintf('marine-lab:%s:instrument:%s:calibration', $payload['marine_lab_id'], $instrument);
-
-        $cached = $this->cache->rememberForever($key, function () use ($payload, $instrument) {
-            return [
-                'instrument' => (string) $instrument,
-                'drift_ppm' => (float) $payload['drift_ppm'],
-                'validated_at' => $payload['validated_at'],
-                'payload' => Arr::except($payload, ['drift_ppm', 'validated_at']),
-            ];
-        });
+        
+        $data = [
+            'instrument' => (string) $instrument,
+            'drift_ppm' => (float) $payload['drift_ppm'],
+            'validated_at' => $payload['validated_at'],
+            'payload' => Arr::except($payload, ['drift_ppm', 'validated_at']),
+        ];
+        
+        $this->cache->put($key, $data);
 
         return InstrumentCalibration::create([
             'marine_lab_id' => $payload['marine_lab_id'],
-            'instrument' => $cached['instrument'],
-            'drift_ppm' => $cached['drift_ppm'],
-            'validated_at' => $cached['validated_at'],
-            'payload' => $cached['payload'],
+            'instrument' => $data['instrument'],
+            'drift_ppm' => $data['drift_ppm'],
+            'validated_at' => $data['validated_at'],
+            'payload' => $data['payload'],
         ]);
     }
 }

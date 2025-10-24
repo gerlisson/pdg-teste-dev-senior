@@ -31,6 +31,11 @@ RUN echo '#!/bin/bash\n\
     done\n\
     echo "MySQL está pronto!"\n\
     \n\
+    if [ ! -d "vendor" ]; then\n\
+    echo "Instalando dependências do Composer..."\n\
+    composer install --no-interaction --prefer-dist --optimize-autoloader\n\
+    fi\n\
+    \n\
     if [ ! -f .env ]; then\n\
     cp .env.example .env\n\
     fi\n\
